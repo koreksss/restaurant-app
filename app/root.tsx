@@ -7,6 +7,7 @@ import {
 } from "react-router";
 import Header from "~/components/Header";
 import Footer from "~/components/Footer";
+import { AuthProvider } from "~/hooks/useAuth";      
 import { CartProvider } from "~/hooks/useCart";
 import "./app.css";
 
@@ -21,15 +22,18 @@ export default function RootLayout() {
                 <Links />
             </head>
             <body>
-                <CartProvider>
-                    <div className="min-h-screen flex flex-col">
-                        <Header />
-                        <main className="flex-grow max-w-6xl mx-auto px-4 py-8 w-full">
-                            <Outlet />
-                        </main>
-                        <Footer />
-                    </div>
-                </CartProvider>
+                <AuthProvider>          
+                    <CartProvider>      
+                        <div className="min-h-screen flex flex-col">
+                            <Header />
+                            <main className="flex-grow max-w-6xl mx-auto px-4 py-8 w-full">
+                                <Outlet />
+                            </main>
+                            <Footer />
+                        </div>
+                    </CartProvider>
+                </AuthProvider>
+                
                 <ScrollRestoration />
                 <Scripts />
             </body>

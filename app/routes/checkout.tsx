@@ -1,8 +1,18 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
+import { useForm } from "react-hook-form";
 import { useCart } from "~/hooks/useCart";
+import { useAuth } from "~/hooks/useAuth";
 import Modal from "~/components/ui/Modal";
 import Button from "~/components/ui/Button";
+import apiClient from "~/services/apiClient";
+
+interface CheckoutFormData {
+    name: string;
+    phone: string;
+    comment: string;
+    paymentMethod: "card" | "cash";
+}
 
 export function meta() {
     return [{ title: "Оформление заказа | Гёдзе" }];
@@ -10,19 +20,40 @@ export function meta() {
 
 export default function CheckoutPage() {
     const { items, totalAmount, clearCart } = useCart();
+    const { user } = useAuth();
     const navigate = useNavigate();
 
-    const [name, setName] = useState("");
-    const [phone, setPhone] = useState("");
-    const [comment, setComment] = useState("");
-    const [paymentMethod, setPaymentMethod] = useState<"card" | "cash">("card");
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
+
+    const { register, 
+        handleSubmit, 
+        setValue, 
+        watch, 
+        formState: { errors } 
+    } = useForm<CheckoutFormData>({
+        defaultValues: {
+            paymentMethod: "card",
+            comment: ""
+        }
+    });
+
+    const watchedName = watch("name");
+    const watchedPhone = watch("phone");
+
+    // Автозаполнение имени пользователя, если он авторизован
+    useEffect(() => {
+        if (user?.name) {
+            setValue("name", user.name);
+        }
+    }, [user, setValue]);
 
     if (items.length === 0) {
         return (
             <div className="text-center py-20">
-                <h2 className="text-2xl font-bold text-slate-100 mb-4">Нечего оформлять</h2>
+                <h2 className="text-2xl font-bold text-slate-100 mb-4">
+                    Нечего оформлять
+                </h2>
                 <Link to="/menu" className="text-sky-400 hover:underline text-lg">
                     Перейти в меню
                 </Link>
@@ -30,20 +61,34 @@ export default function CheckoutPage() {
         );
     }
 
-    const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
-        e.preventDefault();
-
-        if (!name.trim() || !phone.trim()) {
-            alert("Заполните имя и телефон");
-            return;
-        }
-
+    const onSubmit = async (data: CheckoutFormData) => {
         setIsProcessing(true);
 
-        setTimeout(() => {
-            setIsProcessing(false);
+        const orderData = {
+            customer: {
+                name: data.name,
+                phone: data.phone,
+                comment: data.comment,
+                paymentMethod: data.paymentMethod
+            },
+            items: items.map(item => ({
+                id: item.menuItem.id,
+                name: item.menuItem.name,
+                price: item.menuItem.price,
+                quantity: item.quantity
+            })),
+            total: totalAmount,
+            userId: user ? user.uid : null
+        };
+
+        try {
+            await apiClient.post("/orders", orderData);
             setIsModalOpen(true);
-        }, 2000);
+        } catch (error) {
+            alert("Не удалось отправить заказ. Проверьте подключение к серверу.");
+        } finally {
+            setIsProcessing(false);
+        }
     };
 
     const handleCloseModal = () => {
@@ -58,19 +103,18 @@ export default function CheckoutPage() {
                 Оформление заказа
             </h1>
 
-            <form onSubmit={handleSubmit} className="space-y-6">
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
                 <div>
                     <label className="block text-slate-300 font-medium mb-2">
                         Ваше имя *
                     </label>
                     <input
                         type="text"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        required
-                        className="w-full border border-slate-600 bg-slate-800 text-white rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
                         placeholder="Иван Иванов"
+                        className="w-full border border-slate-600 bg-slate-800 text-white rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        {...register("name", { required: "Укажите ваше имя" })}
                     />
+                    {errors.name && <p className="text-red-400 text-sm mt-1">{errors.name.message}</p>}
                 </div>
 
                 <div>
@@ -79,12 +123,11 @@ export default function CheckoutPage() {
                     </label>
                     <input
                         type="tel"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        required
-                        className="w-full border border-slate-600 bg-slate-800 text-white rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
                         placeholder="+7 (999) 123-45-67"
+                        className="w-full border border-slate-600 bg-slate-800 text-white rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        {...register("phone", { required: "Укажите номер телефона" })}
                     />
+                    {errors.phone && <p className="text-red-400 text-sm mt-1">{errors.phone.message}</p>}
                 </div>
 
                 <div>
@@ -92,11 +135,10 @@ export default function CheckoutPage() {
                         Комментарий к заказу
                     </label>
                     <textarea
-                        value={comment}
-                        onChange={(e) => setComment(e.target.value)}
-                        className="w-full border border-slate-600 bg-slate-800 text-white rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
                         rows={3}
                         placeholder="Пожелания, аллергии..."
+                        className="w-full border border-slate-600 bg-slate-800 text-white rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        {...register("comment")}
                     />
                 </div>
 
@@ -109,9 +151,8 @@ export default function CheckoutPage() {
                             <input
                                 type="radio"
                                 value="card"
-                                checked={paymentMethod === "card"}
-                                onChange={() => setPaymentMethod("card")}
                                 className="accent-blue-600"
+                                {...register("paymentMethod")}
                             />
                             Картой онлайн
                         </label>
@@ -119,9 +160,8 @@ export default function CheckoutPage() {
                             <input
                                 type="radio"
                                 value="cash"
-                                checked={paymentMethod === "cash"}
-                                onChange={() => setPaymentMethod("cash")}
                                 className="accent-blue-600"
+                                {...register("paymentMethod")}
                             />
                             Наличными
                         </label>
@@ -158,11 +198,11 @@ export default function CheckoutPage() {
             >
                 <div className="text-center py-4">
                     <p className="text-lg text-slate-300 mb-2">
-                        Спасибо, {name}!
+                        Спасибо, {watchedName}!
                     </p>
                     <p className="text-slate-400 mb-6">
                         Ваш заказ на сумму {totalAmount} ₽ принят.
-                        Мы свяжемся с вами по телефону {phone}.
+                        Мы свяжемся с вами по телефону {watchedPhone}.
                     </p>
                     <Button onClick={handleCloseModal} className="w-full">
                         На главную

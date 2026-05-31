@@ -6,4 +6,6 @@ export default [
     route("cart", "routes/cart.tsx"),
     route("checkout", "routes/checkout.tsx"),
     route("about", "routes/about.tsx"),
+    route("auth", "routes/auth.tsx"),
+    route("orders", "routes/orders.tsx"),
 ] satisfies RouteConfig;   // satisfies проверяет соответствие типу RouteConfig
